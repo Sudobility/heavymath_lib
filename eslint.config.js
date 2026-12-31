@@ -75,6 +75,9 @@ export default [
       'no-console': 'off',
       'no-debugger': 'error',
       'no-unused-vars': 'off',
+      // `const X = {...} as const` with `type X` of the same name (enum
+      // replacement); TypeScript checks real redeclarations.
+      'no-redeclare': 'off',
       '@typescript-eslint/no-unused-vars': [
         'error',
         {

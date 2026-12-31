@@ -67,4 +67,43 @@ describe('@sudobility/heavymath_lib', () => {
     expect(lib.useF1Races).toBeDefined();
     expect(lib.useF1Circuits).toBeDefined();
   });
+
+  it('should export the logic layer moved from heavymath_ui', () => {
+    for (const name of [
+      'initHeavymathLib',
+      'getAppConfig',
+      'setContractAddresses',
+      'SPORT_CODES',
+      'AuthStatus',
+      'MarketStatus',
+      'CATEGORIES',
+      'formatUSDC',
+      'encodeOracleId',
+      'encodeConditionData',
+      'getMarketDisplayInfo',
+      'EVMPredictionClient',
+      'AuthProvider',
+      'useAuth',
+      'IndexerProvider',
+      'useIndexer',
+      'SiweAuthGate',
+      'HeavymathLibProvider',
+      'usePlacePrediction',
+      'usePlacePredictionWithToast',
+      'useMintDealerNFTWithToast',
+      'useToastActions',
+      'useDealerPermission',
+      'useGameMarkets',
+      'useLeagueMarkets',
+      'useGameIdsWithMarkets',
+      'useDealerMarketForm',
+      'useGameMarketsSection',
+      'useDiscussionSection',
+      'useWalletConnection',
+      'useDealerNFTPermissions',
+      'useDealerMarketCountsBySport',
+    ]) {
+      expect(lib[name as keyof typeof lib], name).toBeDefined();
+    }
+  });
 });

@@ -6,12 +6,25 @@
 
 ## What it is
 
-Platform-agnostic React **hooks** library for the Heavymath prediction market platform
-(works on React web and React Native). Every hook fetches sports data via a proxy hook from
-`@sudobility/heavymath_indexer_client`, fetches the user's favorites via that client's
-`useFavorites`, and merges them so each item gets a `favorited: boolean` flag and a
-`setFavorited(id, bool)` method. The library adds the favorites-merge layer on top of the
-indexer client — it does no network/contract work of its own.
+Heavymath's platform-agnostic **logic layer** (React web and React Native): configuration,
+types, formatting/encoding helpers, the EVM contract client, the wallet-auth and indexer
+providers, the SIWE gate and every hook (contracts via wagmi + viem, indexer via react-query,
+sports data with favorites). `@sudobility/heavymath_ui` holds presentation only and draws what
+these hooks return; an app composes the two. Moved here from `heavymath_ui` in 0.0.108.
+
+Two halves:
+
+1. **Sports hooks** (the original library): every hook fetches sports data via a proxy hook
+   from `@sudobility/heavymath_indexer_client`, fetches the user's favorites via that client's
+   `useFavorites`, and merges them so each item gets a `favorited: boolean` flag and a
+   `setFavorited(id, bool)` method.
+2. **Market, wallet and discussion logic** (from `heavymath_ui`): see "Logic layer" below.
+
+**Platform-neutral, always.** No DOM, `window`, `localStorage`, `document`, `navigator` or
+`react-dom` anywhere in `src` (a React Native app uses this package). Whatever only a browser
+has is injected: `AuthProvider storage`, `IndexerProvider networkClient`,
+`SiweAuthGate domain`/`origin`, `useWritings baseUrl`. No UI either: no `@sudobility/ui`,
+no components beyond providers and the render-nothing `SiweAuthGate`.
 
 Package `@sudobility/heavymath_lib` (BUSL-1.1, author John Huang). ESM-only (`"type": "module"`),
 published to **GitHub Packages** (`@sudobility` scope → `https://npm.pkg.github.com`, see `.npmrc`).
@@ -21,7 +34,8 @@ published to **GitHub Packages** (`@sudobility` scope → `https://npm.pkg.githu
 - TypeScript 6.0 (strict, all strict flags; target ES2020, module ESNext, `moduleResolution: bundler`, `jsx: react`)
 - Vitest 4 (happy-dom env), `@testing-library/react`
 - ESLint 10 (flat config) + Prettier 3
-- Bun as package manager / script runner; peer deps: `@tanstack/react-query` >=5, `react` >=18
+- Bun as package manager / script runner; peer deps: `@tanstack/react-query` >=5, `react` >=18,
+  `wagmi` >=2, `viem` >=2 (plus the `@sudobility/*` peers); `jsx: react-jsx`
 
 ## Commands (verified against package.json)
 
@@ -46,11 +60,32 @@ Scripts call `vitest`/`tsc` from `node_modules/.bin`, so `bun install` must have
 
 ```
 src/
-  index.ts                     # re-exports ./hooks and ./market
+  index.ts                     # host, config, types, utils, contract client, context, auth, ./hooks, ./market
+  host.tsx                     # HeavymathLibProvider (toast/error/SIWE texts + notify), useLibTexts, useNotify
+  config/                      # app.ts (initHeavymathLib/getAppConfig), chains.ts, contracts.ts, sportCodes.ts
+  types/                       # auth.ts (AuthStatus), market.ts (MarketStatus, CATEGORIES), dealer.ts
+  utils/                       # format, oracleId, marketId, conditionData, marketDisplay, datetime, sportsSeason
+  contract/evmClient.ts        # EVMPredictionClient (viem)
+  context/                     # WalletAuthContext.tsx (AuthProvider, useAuth), IndexerContext.tsx
+  auth/SiweAuthGate.tsx        # signs in with SIWE when a wallet connects; renders its children
   hooks/
-    index.ts                   # re-exports ./sports, ./useFavorites, ./useDiscussionForEntity
+    index.ts                   # re-exports everything below
     useFavorites.ts            # enriches raw favorites with resolved names/images (24h staleTime+gcTime)
     useDiscussionForEntity.ts  # discussion metadata + auth state composition
+    useMarketContract.ts       # base contract hooks (wagmi + EVMPredictionClient)
+    useContractWithToast.ts    # the same with toasts (useToastActions -> host notify)
+    useToastActions.ts         # titled toasts; shortens viem errors
+    useDealerNFT.ts            # useMintDealerNFT(+WithToast)
+    useDealerPermission.ts     # validatePermission for a sport and NFT
+    useDealerNFTPermissions.ts # hasPermissions per NFT          -> DealerNFTList
+    useDealerMarketCounts.ts   # a dealer's markets per sport    -> UpcomingGamesWidget
+    useDealerMarketForm.ts     # NFTs, selection, permission, createMarket -> the create forms
+    useGameMarkets.ts / useLeagueMarkets.ts / useFilteredSportsData.ts
+    useGameMarketsSection.ts   # useGameMarketCreated (indexer polling + oracle config),
+                               #   useGameMarketForm, useGameMarketsSection -> GameMarketsSection
+    useDiscussionSection.ts    # comments, paging, post, delete  -> DiscussionSection
+    useWalletConnection.ts     # connectors, connect/sign/disconnect -> WalletConnectionModal
+    useWritings.ts             # loads the Markdown articles     -> WritingsSection
     sports/
       index.ts                 # re-exports all 10 sport dirs
       football|basketball|nfl|baseball|hockey|rugby|handball|volleyball/
@@ -63,8 +98,35 @@ src/
   test/setup.ts                # vitest setup (afterEach cleanup)
 ```
 
-Tests: 33 `*.test.ts` files, ~199 cases. Build config `tsconfig.build.json` extends `tsconfig.json`
+Tests: 41 `*.test.ts(x)` files, 247 cases. Build config `tsconfig.build.json` extends `tsconfig.json`
 but also excludes `**/__tests__/**`.
+
+## Logic layer (moved from heavymath_ui)
+
+- **Init before render.** Apps call `initHeavymathLib(config)` and
+  `setContractAddresses(chainId, addrs)` before mounting.
+- **Providers.** `AuthProvider` (wallet + dealer state, `useAuth`) and `IndexerProvider`
+  (`useIndexer`) go near the root, inside wagmi's and react-query's providers.
+  `HeavymathLibProvider` (`src/host.tsx`) gives the hooks the app's toast function and the
+  texts of the toasts (`texts.toast`), the two contract errors (`texts.errors`) and the SIWE
+  statement (`texts.auth`); English defaults, every part optional. It goes above anything that
+  calls a `...WithToast` hook or renders `SiweAuthGate`. Never hard-code a user-facing string
+  in a hook: add it to `HeavymathLibTexts`.
+- **Write hooks.** `useMarketContract.ts` has the base contract hooks;
+  `useContractWithToast.ts` wraps them with toasts. Keep `invalidateWithRetry`
+  (`[0, 5s, 12s, 20s, 30s]`) for any new write hook: the transaction confirms before the
+  indexer has the event.
+- **Hooks that feed a UI component return its props.** `useGameMarketsSection`,
+  `useGameMarketForm`, `useDealerMarketForm`, `useDiscussionSection`, `useWalletConnection`,
+  `useDealerNFTPermissions`, `useDealerMarketCountsBySport`, `useWritings` return objects whose
+  types (`GameMarketsSectionData`, `DealerMarketForm`, `DiscussionSectionData`,
+  `WalletConnection`, ...) are the prop types of the matching `heavymath_ui` component. Change
+  the two together, then `~/projects/ui/scripts/dev-sync.sh . ../heavymath_ui ../heavymath_app`.
+- `hooks/sports/utils/seasons.ts` (latest season for the sports hooks, internal) and
+  `utils/sportsSeason.ts` (season options for selectors, exported) are different helpers with
+  different rules for a range like `2026-2027`; do not merge them blindly.
+- `const X = {...} as const` + `type X` (enum replacement) is used in `types/`; ESLint's
+  `no-redeclare` is off for it.
 
 ## The core pattern (every sports hook is identical)
 
@@ -95,7 +157,7 @@ mma `category|fighter|fight`; f1 `driver|team|race|circuit`).
 
 - Files `use{Sport}{Entity}.ts`; types `{Sport}{Entity}WithFavorite`, `Use{Sport}{Entity}Options/Result`.
 - Favorites constants are file-level consts: `FAVORITES_CATEGORY/SUBCATEGORY/TYPE`.
-- Interface types co-located with their hook (no central `types/` dir).
+- Interface types co-located with their hook; `types/` holds the domain types shared across hooks.
 - Each sport dir has an `index.ts` re-export; tests live in a sibling `__tests__/`.
 - ESLint: `no-explicit-any` off; unused vars must be prefixed `_`; `prefer-const`/`no-var`/
   `object-shorthand`/`prefer-template` are errors; `react-hooks/exhaustive-deps` warns; test files
@@ -132,5 +194,6 @@ mma `category|fighter|fight`; f1 `driver|team|race|circuit`).
 ## Ecosystem
 
 `heavymath_contracts` (Solidity) → `heavymath_indexer` (REST, incl. `/api/sports/*` proxy) →
-`heavymath_indexer_client` (proxy + favorites hooks) → **heavymath_lib** (adds favorites merge) →
-`heavymath_app` (consumer). When indexer_client adds a sports proxy hook, add a wrapper here.
+`heavymath_indexer_client` (proxy + favorites hooks) → **heavymath_lib** (logic layer) →
+`heavymath_ui` (presentation; imports types and pure helpers from here) → `heavymath_app`
+(composes lib hooks with UI components). When indexer_client adds a sports proxy hook, add a wrapper here.

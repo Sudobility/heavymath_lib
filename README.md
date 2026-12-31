@@ -1,6 +1,6 @@
 # @sudobility/heavymath_lib
 
-React hooks library for the Heavymath prediction market platform. Wraps sports data fetching with user favorites from `@sudobility/heavymath_indexer_client`.
+The logic layer of the Heavymath prediction market platform for React web and React Native: configuration, types, helpers, the EVM contract client, the wallet-auth and indexer providers, and the hooks (contracts, markets, discussion, wallet, sports data with favorites). `@sudobility/heavymath_ui` is the presentation layer that draws what these hooks return.
 
 ## Installation
 
@@ -59,6 +59,30 @@ Football, Basketball, NFL, Baseball, Hockey, Rugby, Handball, Volleyball:
 - `useFavorites` -- all of a user's favorites enriched with resolved display names/images (24h cache)
 - `useDiscussionForEntity` -- discussion metadata merged with auth state (comment count, `canPost`, `isLocked`)
 
+## Logic layer
+
+```tsx
+import {
+  initHeavymathLib, setContractAddresses,          // call before rendering
+  AuthProvider, IndexerProvider, SiweAuthGate,     // providers (inside WagmiProvider + QueryClientProvider)
+  HeavymathLibProvider,                            // toast function + toast/error texts for the hooks
+  useAuth, useIndexer,
+  usePlacePredictionWithToast, useCreateMarketWithToast, // ...contract hooks, with or without toasts
+  useGameMarketsSection, useDiscussionSection, useWalletConnection, // hooks that return a UI component's props
+  formatUSDC, encodeOracleId, CATEGORIES, AuthStatus,   // helpers and types
+} from '@sudobility/heavymath_lib';
+```
+
+- Config: `initHeavymathLib`, `getAppConfig`, `setContractAddresses`, `getContractAddress(es)`, `supportedChains`, `SPORT_CODES`, ...
+- Types: `AuthStatus`, `MarketStatus`, `CATEGORIES`, dealer and market types.
+- Utils: `formatUSDC`, `parseUSDC`, `formatAddress`, `formatDate`, `encodeOracleId`, `decodeOracleId`, `encodeConditionData`, `getMarketDisplayInfo`, `buildSeasonOptions`, `getNow`, ...
+- Contract: `EVMPredictionClient`; hooks `usePlacePrediction`, `useCreateMarket`, `useResolveMarket`, ... and their `...WithToast` variants; `useMintDealerNFT(WithToast)`.
+- Markets: `useGameMarkets`, `useLeagueMarkets`, `useGameIdsWithMarkets`, `useGameMarketsSection`, `useGameMarketForm`, `useDealerMarketForm`.
+- Dealer: `useDealerPermission`, `useDealerNFTPermissions`, `useDealerMarketCountsBySport`.
+- Discussion, wallet, writings: `useDiscussionSection`, `useWalletConnection`, `useWritings`.
+
+Nothing here touches the DOM: the browser's pieces are injected (`AuthProvider storage`, `IndexerProvider networkClient`, `SiweAuthGate domain`/`origin`, `useWritings baseUrl`).
+
 ## Hook Signature
 
 ```typescript
@@ -82,7 +106,7 @@ function useXxxYyy(
 
 ```bash
 bun run build        # Compile TypeScript (tsconfig.build.json) + fix ESM imports
-bun run test:unit    # Run Vitest once (199 tests across 33 files)
+bun run test:unit    # Run Vitest once (247 tests across 41 files)
 bun run test:watch   # Run Vitest in watch mode
 bun run typecheck    # TypeScript validation (tsc --noEmit)
 bun run lint         # ESLint check
@@ -99,12 +123,14 @@ Provided by the consuming app (must be installed alongside this package):
 - `@sudobility/heavymath_types`, `@sudobility/types` -- shared type definitions
 - `@sudobility/heavymath_contracts`, `@sudobility/auctions_contracts` -- contract type definitions
 - `@tanstack/react-query` >= 5.0.0 -- data fetching/caching layer
+- `wagmi` >= 2, `viem` >= 2 -- wallet and contract access
 - `react` >= 18.0.0 (works on both React web and React Native)
 
 ## Related Packages
 
 - `@sudobility/heavymath_types` -- shared type definitions
 - `@sudobility/heavymath_indexer_client` -- indexer API client
+- `@sudobility/heavymath_ui` -- presentation layer (web + React Native)
 - `heavymath_app` -- frontend web application
 
 ## License
